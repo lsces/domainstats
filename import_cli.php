@@ -2,7 +2,7 @@
 /**
  * Command-line importer: loads domain traffic figures into Domain Statistics.
  *
- *   php import_cli.php <site-root> [file|-]
+ *   php import_cli.php [--dry-run] <site-root> [file|-]
  *
  * <site-root> is the bitweaver site whose database receives the rows (the folder holding that site's config/ and kernel/).
  * Input is one JSON object per line, from the file or standard input:
@@ -14,6 +14,9 @@
  * LibertyContent::reconcileXrefItem(): a changed figure archives the old row and adds the new one (history kept), an
  * unchanged one is left alone, and a domain not in this input keeps its existing row. Safe to run again on the same input.
  *
+ * --dry-run writes nothing: it bootstraps the site, checks the package is active and an administrator exists, reads the input,
+ * and reports how many periods and rows it would add, change or leave alone (a change is judged by comparing the decoded figures).
+ *
  * The package folder is web-served, so this refuses anything but the command line.
  *
  * @package domainstats
@@ -23,12 +26,15 @@ if( PHP_SAPI !== 'cli' ) {
 	exit;
 }
 
-if( empty( $argv[1] ) || !is_dir( $argv[1].'/kernel' ) ) {
-	fwrite( STDERR, "usage: php import_cli.php <site-root> [file|-]\n" );
+$args = array_slice( $argv, 1 );
+$dryRun = in_array( '--dry-run', $args, true );
+$args = array_values( array_diff( $args, [ '--dry-run' ] ) );
+if( empty( $args[0] ) || !is_dir( $args[0].'/kernel' ) ) {
+	fwrite( STDERR, "usage: php import_cli.php [--dry-run] <site-root> [file|-]\n" );
 	exit( 2 );
 }
-$siteRoot = rtrim( realpath( $argv[1] ), '/' );
-$inputPath = $argv[2] ?? '-';
+$siteRoot = rtrim( realpath( $args[0] ), '/' );
+$inputPath = $args[1] ?? '-';
 
 // the framework takes its root, and so which site's config and database it uses, from DOCUMENT_ROOT
 $_SERVER['DOCUMENT_ROOT'] = $siteRoot;
@@ -84,12 +90,40 @@ $kinds = [
 ];
 $total = [ 'inserted' => 0, 'archived' => 0, 'unchanged' => 0, 'kept_local' => 0 ];
 $failed = 0;
+$newPeriods = 0;
 foreach( $kinds as $kind => $def ) {
 	if( empty( $periods[$kind] ) ) {
 		continue;
 	}
 	ksort( $periods[$kind] );
 	foreach( $periods[$kind] as $period => $domains ) {
+		if( $dryRun ) {
+			// compare with what is stored, writing nothing: a domain new to the period is an insert, a changed figure an
+			// archive plus an insert, an equal one is left alone
+			$contentId = $def['class']::lookupByTitle( $period );
+			if( !$contentId ) {
+				$newPeriods++;
+			}
+			$stored = [];
+			foreach( $contentId ? $gBitDb->getAll(
+				"SELECT `xkey`, `xkey_ext`, `data` FROM `".BIT_DB_PREFIX."liberty_xref` WHERE `content_id` = ? AND `item` = ? AND `end_date` IS NULL",
+				[ $contentId, $def['item'] ] ) : [] as $old ) {
+				$stored[$old['xkey']] = $old;
+			}
+			foreach( $domains as $domain => $row ) {
+				if( !isset( $stored[$domain] ) ) {
+					$total['inserted']++;
+				} elseif( (string)$stored[$domain]['xkey_ext'] === (string)( $row['xkey_ext'] ?? '' )
+					&& json_decode( (string)$stored[$domain]['data'], true ) == ( $row['data'] ?? null ) ) {
+					$total['unchanged']++;
+				} else {
+					$total['archived']++;
+					$total['inserted']++;
+				}
+			}
+			$total['kept_local'] += count( array_diff_key( $stored, $domains ) );
+			continue;
+		}
 		$obj = $def['class']::findOrCreate( $period );
 		if( !$obj ) {
 			fwrite( STDERR, "Could not make the $kind record for $period.\n" );
@@ -120,6 +154,11 @@ foreach( $kinds as $kind => $def ) {
 			$failed++;
 		}
 	}
+}
+if( $dryRun ) {
+	printf( "domainstats DRY RUN (nothing written): %d periods, %d of them new; would insert %d, archive %d, leave %d unchanged, keep %d other domains' rows; bad lines %d\n",
+		array_sum( array_map( 'count', $periods ) ), $newPeriods, $total['inserted'], $total['archived'], $total['unchanged'], $total['kept_local'], $bad );
+	exit( 0 );
 }
 printf( "domainstats import: %d periods, inserted %d, archived %d, unchanged %d, kept local %d, bad lines %d, failed %d\n",
 	array_sum( array_map( 'count', $periods ) ), $total['inserted'], $total['archived'], $total['unchanged'], $total['kept_local'], $bad, $failed );

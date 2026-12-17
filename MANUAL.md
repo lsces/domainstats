@@ -34,12 +34,16 @@ Everything needs the `p_domainstats_view` permission (administrators by default)
 
 `import_cli.php` is command line only (the package folder is web-served, so it refuses a web request):
 
-    php import_cli.php <site-root> [file|-]
+    php import_cli.php [--dry-run] <site-root> [file|-]
 
 `<site-root>` is the bitweaver site whose database receives the rows. Input is one JSON object per line, from a file or standard
 input: `{"kind":"day","period":"2026-12-16","domain":"example.org","xkey_ext":"3","data":{...}}`. A month line has
 `"kind":"month"` and a period of `2026-12`. Running it again on the same input changes nothing, and a domain missing from an
 input keeps its existing row. Rows are written as the first administrator.
+
+Add `--dry-run` to check a feed before loading it: nothing is written, but it starts the site, confirms the package is active and an
+administrator exists, reads the input, and reports how many periods are new and how many rows it would add, change or leave alone.
+Run it as the web server's user, so that it also proves the command line can start the site the way the nightly job will.
 
 The input is produced by whatever reads the logs; the lines above are the whole contract (see DEVELOPER.md for the fields). Load only completed
 days: a day loaded part-way is archived and replaced when its final figures arrive, which is correct but leaves a needless history row.
