@@ -1,0 +1,50 @@
+# Domain Statistics - Reference Manual
+
+How the package works today. Administrators only: every permission defaults to the admin role and every xref group is role 1.
+
+## What is stored
+
+**`DomainStatsDay`** (title `2026-12-16`) and **`DomainStatsMonth`** (title `2026-12`) are plain content records. The figures are
+`liberty_xref` rows hung off them, one row per domain, the domain being the row's `xkey`:
+
+| Item | On | xkey | xkey_ext | data (json) |
+|---|---|---|---|---|
+| `SITEDAY` | a day | the domain | that day's 5xx count | `requests`, `bytes`, `hits_2xx`..`hits_5xx`, `paths_5xx` and `clients_5xx` as `[[value, count], ...]` (top 10) |
+| `SITEMONTH` | a month | the domain | the month's request count | the monthly summary row: `days`, `unique_visitors`, `bytes`, browser / crawler / AI crawler / unknown hits and bytes, status classes, `download_hits`, `top_crawlers` as `[[name, bytes], ...]` |
+| `EVENT` | a day | the kind (update, deploy, block) | the text | none - typed in by hand |
+
+A changed figure never overwrites: the old row is archived (it keeps its dates) and a new one added, so the history of a
+re-run is visible.
+
+## The pages
+
+Everything needs the `p_domainstats_view` permission (administrators by default); anyone else gets a not-found page.
+
+- **Front page** (`/domainstats/`): how many days and months are loaded and for how many domains; a table of domains by month for one chosen
+  measure (requests, unique visitors, bytes sent, crawler and AI share of requests, 5xx errors); and the 40 most recent day-and-domain
+  combinations that had 5xx errors, each with its most common path and client address. The first month loaded and the month still running
+  only hold the days loaded, so **per day** (on by default) divides counts and bytes by the days the month covers to make months comparable.
+  Click a month heading for that month's page, or a date in the 5xx list for that day's.
+- **A day** (`view.php?content_id=...`): every domain's requests, bytes and status-code classes, then for each domain with 5xx errors the paths
+  and client addresses behind them, and the day's events. Previous and next walk the days that are loaded.
+- **A month**: every domain's days covered, requests, unique visitors, bytes, browser / crawler / AI crawler / unknown requests and 5xx errors,
+  then each domain's top crawlers by bytes.
+
+## Loading data
+
+`import_cli.php` is command line only (the package folder is web-served, so it refuses a web request):
+
+    php import_cli.php <site-root> [file|-]
+
+`<site-root>` is the bitweaver site whose database receives the rows. Input is one JSON object per line, from a file or standard
+input: `{"kind":"day","period":"2026-12-16","domain":"example.org","xkey_ext":"3","data":{...}}`. A month line has
+`"kind":"month"` and a period of `2026-12`. Running it again on the same input changes nothing, and a domain missing from an
+input keeps its existing row. Rows are written as the first administrator.
+
+The input is produced by whatever reads the logs; the lines above are the whole contract (see DEVELOPER.md for the fields). Load only completed
+days: a day loaded part-way is archived and replaced when its final figures arrive, which is correct but leaves a needless history row.
+
+## Setup
+
+Install the package from the site's Administration > Install page. It is meant for one site only (the one whose database holds the
+history).
