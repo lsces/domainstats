@@ -7,13 +7,6 @@
 
 global $gBitInstaller;
 
-// This file is included on every installer page view, and the installer's cached $gBitSystem brings $mPackages
-// (including each package's seed list) back from the object cache each time. Without a reset,
-// registerSchemaDefault() appends another copy of every seed statement per page view, and the install run then
-// executes them two or three times over and fails on the first unique key. Starting the list afresh makes
-// including this file any number of times harmless.
-unset( $gBitInstaller->mPackages[DOMAINSTATS_PKG_NAME]['defaults'] );
-
 $gBitInstaller->registerPackageInfo( DOMAINSTATS_PKG_NAME, [
 	'description' => 'Domain Statistics keeps a day-by-day and month-by-month history of web server traffic and 5xx errors for every domain served, loaded from the nginx logs.',
 	'license'     => '<a href="http://www.gnu.org/licenses/licenses.html#LGPL">LGPL</a>',
