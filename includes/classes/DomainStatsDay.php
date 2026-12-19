@@ -50,10 +50,17 @@ class DomainStatsDay extends DomainStatsPeriod {
 		$contentId = (int)$pHash['content_id'];
 		$today     = DomainStatsReport::dayFigures( $contentId );
 		if( !$today ) {
-			return '';
+			// no traffic loaded for the day: its events alone, so the calendar shows the text rather than its plain item icon
+			$events = DomainStatsReport::dayEvents( $contentId );
+			if( !$events ) {
+				return '';
+			}
+			$lines = array_map( fn( $e ) => '<em class="caldomainstatsevent">'.htmlspecialchars( $e['kind'].( $e['text'] !== '' ? ': '.$e['text'] : '' ) ).'</em>', $events );
+			return '<div class="caldomainstatsday"><a href="'.htmlspecialchars( $pHash['display_url'] ?? '#' ).'">'.implode( '<br/>', $lines ).'</a></div>';
 		}
-		$history = array_map( [ DomainStatsReport::class, 'dayFigures' ],
-			DomainStatsReport::earlierDays( (string)( $pHash['title'] ?? '' ), DomainStatsReport::TILE_HISTORY_DAYS ) );
+		// a day that holds only events (no traffic loaded) is no use as a baseline
+		$history = array_values( array_filter( array_map( [ DomainStatsReport::class, 'dayFigures' ],
+			DomainStatsReport::earlierDays( (string)( $pHash['title'] ?? '' ), DomainStatsReport::TILE_HISTORY_DAYS ) ) ) );
 		$tile = DomainStatsReport::dayTile( $today, $history, DomainStatsReport::dayEvents( $contentId ) );
 
 		$label = [ 'ok' => 'label-success', 'warn' => 'label-warning', 'bad' => 'label-danger' ][ $tile['level'] ];

@@ -11,7 +11,7 @@ How the package works today. Administrators only: every permission defaults to t
 |---|---|---|---|---|
 | `SITEDAY` | a day | the domain | that day's 5xx count | `requests`, `bytes`, `hits_2xx`..`hits_5xx`, `paths_5xx` and `clients_5xx` as `[[value, count], ...]` (top 10) |
 | `SITEMONTH` | a month | the domain | the month's request count | the monthly summary row: `days`, `unique_visitors`, `bytes`, browser / crawler / AI crawler / unknown hits and bytes, status classes, `download_hits`, `top_crawlers` as `[[name, bytes], ...]` |
-| `EVENT` | a day | the kind (update, deploy, block) | the text | none - typed in by hand |
+| `EVENT` | a day | the kind (update, deploy, block) | the text | none - typed in by hand, or loaded as an `event` line |
 
 A changed figure never overwrites: the old row is archived (it keeps its dates) and a new one added, so the history of a
 re-run is visible.
@@ -47,7 +47,9 @@ Everything needs the `p_domainstats_view` permission (administrators by default)
 
 `<site-root>` is the bitweaver site whose database receives the rows. Input is one JSON object per line, from a file or standard
 input: `{"kind":"day","period":"2026-12-16","domain":"example.org","xkey_ext":"3","data":{...}}`. A month line has
-`"kind":"month"` and a period of `2026-12`. Running it again on the same input changes nothing, and a domain missing from an
+`"kind":"month"` and a period of `2026-12`. An event line is `{"kind":"event","period":"2026-12-16","xkey":"php","xkey_ext":"8.5.9 to 8.5.13"}`:
+`xkey` is what kind of event and `xkey_ext` its text; the same text on the same day is not added twice, and events already on the day (including ones
+typed by hand) are kept. Running it again on the same input changes nothing, and a domain missing from an
 input keeps its existing row. Rows are written as the first administrator.
 
 Add `--dry-run` to check a feed before loading it: nothing is written, but it starts the site, confirms the package is active and an

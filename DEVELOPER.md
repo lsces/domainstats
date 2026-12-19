@@ -21,7 +21,7 @@ One JSON object per line:
 
 | Field | Meaning |
 |---|---|
-| `kind` | `day` or `month` |
+| `kind` | `day`, `month` or `event` (an event line carries `period` as a day, `xkey` and `xkey_ext` only; it is matched on its text, so several events can share a kind) |
 | `period` | `YYYY-MM-DD` for a day, `YYYY-MM` for a month |
 | `domain` | the host the figures are for; stored as the row's `xkey` (32 characters at most) |
 | `xkey_ext` | a short string shown with the row: the day's 5xx count, or the month's request count |

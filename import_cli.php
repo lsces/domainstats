@@ -10,7 +10,11 @@
  *   {"kind":"day","period":"2026-12-16","domain":"example.org","xkey_ext":"3","data":{...}}
  *   {"kind":"month","period":"2026-12","domain":"example.org","xkey_ext":"107207","data":{...}}
  *
- * A day's rows go to its SITEDAY item, a month's to SITEMONTH. Each period's rows are reconciled through
+ *   {"kind":"event","period":"2026-12-16","xkey":"php","xkey_ext":"PHP 8.5.9 to 8.5.13"}
+ *
+ * A day's rows go to its SITEDAY item, a month's to SITEMONTH, an event's (something done that day that may explain the traffic: xkey is
+ * what kind, xkey_ext the text) to the day's EVENT item. An event is identified by its text: the same text on the same day is left alone,
+ * and events already on the day, typed by hand or loaded before, are kept. Each period's rows are reconciled through
  * LibertyContent::reconcileXrefItem(): a changed figure archives the old row and adds the new one (history kept), an
  * unchanged one is left alone, and a domain not in this input keeps its existing row. Safe to run again on the same input.
  *
@@ -77,6 +81,14 @@ while( ( $line = fgets( $in ) ) !== false ) {
 		continue;
 	}
 	$row = json_decode( $line, true );
+	if( is_array( $row ) && ( $row['kind'] ?? '' ) === 'event' ) {
+		if( empty( $row['period'] ) || !preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string)$row['period'] ) || trim( (string)( $row['xkey'] ?? '' ) ) === '' || trim( (string)( $row['xkey_ext'] ?? '' ) ) === '' ) {
+			$bad++;
+		} else {
+			$periods['event'][$row['period']][trim( (string)$row['xkey_ext'] )] = $row;
+		}
+		continue;
+	}
 	if( !is_array( $row ) || !in_array( $row['kind'] ?? '', [ 'day', 'month' ], true ) || empty( $row['period'] ) || empty( $row['domain'] ) ) {
 		$bad++;
 		continue;
@@ -87,6 +99,7 @@ while( ( $line = fgets( $in ) ) !== false ) {
 $kinds = [
 	'day'   => [ 'class' => DomainStatsDay::class,   'item' => 'SITEDAY' ],
 	'month' => [ 'class' => DomainStatsMonth::class, 'item' => 'SITEMONTH' ],
+	'event' => [ 'class' => DomainStatsDay::class,   'item' => 'EVENT' ],
 ];
 $total = [ 'inserted' => 0, 'archived' => 0, 'unchanged' => 0, 'kept_local' => 0 ];
 $failed = 0;
@@ -108,11 +121,13 @@ foreach( $kinds as $kind => $def ) {
 			foreach( $contentId ? $gBitDb->getAll(
 				"SELECT `xkey`, `xkey_ext`, `data` FROM `".BIT_DB_PREFIX."liberty_xref` WHERE `content_id` = ? AND `item` = ? AND `end_date` IS NULL",
 				[ $contentId, $def['item'] ] ) : [] as $old ) {
-				$stored[$old['xkey']] = $old;
+				$stored[$kind === 'event' ? trim( (string)$old['xkey_ext'] ) : $old['xkey']] = $old;
 			}
 			foreach( $domains as $domain => $row ) {
 				if( !isset( $stored[$domain] ) ) {
 					$total['inserted']++;
+				} elseif( $kind === 'event' ) {
+					$total['unchanged']++;
 				} elseif( (string)$stored[$domain]['xkey_ext'] === (string)( $row['xkey_ext'] ?? '' )
 					&& json_decode( (string)$stored[$domain]['data'], true ) == ( $row['data'] ?? null ) ) {
 					$total['unchanged']++;
@@ -135,17 +150,21 @@ foreach( $kinds as $kind => $def ) {
 			"SELECT `xkey`, `xkey_ext`, `data` FROM `".BIT_DB_PREFIX."liberty_xref` WHERE `content_id` = ? AND `item` = ? AND `end_date` IS NULL",
 			[ (int)$obj->mContentId, $def['item'] ]
 		);
+		// site rows are matched on the domain (xkey); events on their text (xkey_ext), since several share a kind
+		$matchOn = $kind === 'event' ? 'xkey_ext' : 'xkey';
 		$wanted = [];
 		foreach( $existing as $old ) {
-			if( !isset( $domains[$old['xkey']] ) ) {
-				$wanted[] = [ 'key' => $old['xkey'], 'xorder' => 0, 'xkey' => $old['xkey'], 'xkey_ext' => (string)$old['xkey_ext'],
+			if( !isset( $domains[trim( (string)$old[$matchOn] )] ) ) {
+				$wanted[] = [ 'key' => trim( (string)$old[$matchOn] ), 'xorder' => 0, 'xkey' => $old['xkey'], 'xkey_ext' => (string)$old['xkey_ext'],
 					'data' => !empty( $old['data'] ) ? json_decode( $old['data'], true ) : null ];
 			}
 		}
-		foreach( $domains as $domain => $row ) {
-			$wanted[] = [ 'key' => (string)$domain, 'xorder' => 0, 'xkey' => (string)$domain, 'xkey_ext' => (string)( $row['xkey_ext'] ?? '' ), 'data' => $row['data'] ?? null ];
+		foreach( $domains as $key => $row ) {
+			$wanted[] = $kind === 'event'
+				? [ 'key' => (string)$key, 'xorder' => 0, 'xkey' => trim( (string)$row['xkey'] ), 'xkey_ext' => (string)$key, 'data' => null ]
+				: [ 'key' => (string)$key, 'xorder' => 0, 'xkey' => (string)$key, 'xkey_ext' => (string)( $row['xkey_ext'] ?? '' ), 'data' => $row['data'] ?? null ];
 		}
-		$counts = $obj->reconcileXrefItem( $def['item'], $wanted, 'xkey' );
+		$counts = $obj->reconcileXrefItem( $def['item'], $wanted, $matchOn );
 		foreach( $total as $k => $v ) {
 			$total[$k] += $counts[$k] ?? 0;
 		}
