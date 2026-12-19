@@ -61,7 +61,7 @@
 					<tbody>
 						{foreach from=$matrix.rows key=domain item=cells}
 							<tr>
-								<td>{$domain|escape}</td>
+								<td><a href="https://{$domain|escape:'url'}/">{$domain|escape}</a> <a class="btn btn-default btn-xs" href="https://{$domain|escape:'url'}/stats-rep.html">{tr}Stats{/tr}</a></td>
 								{foreach from=$matrix.months item=month}
 									<td class="text-right">{if isset($cells[$month.title])}{$cells[$month.title]|escape}{/if}</td>
 								{/foreach}
