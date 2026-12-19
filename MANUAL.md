@@ -20,11 +20,12 @@ re-run is visible.
 
 Everything needs the `p_domainstats_view` permission (administrators by default); anyone else gets a not-found page.
 
-- **Front page** (`/domainstats/`): how many days and months are loaded and for how many domains; a table of domains by month for one chosen
+- **Front page** (`/domainstats/`): how many days and months are loaded and for how many domains; a **Go to day** picker and a link to the
+  Calendar; then three tabs. **Domains**: a table of domains by month for one chosen
   measure (requests, unique visitors, bytes sent, crawler and AI share of requests, 5xx errors); and the 40 most recent day-and-domain
-  combinations that had 5xx errors, each with its most common path and client address. The first month loaded and the month still running
+  combinations that had 5xx errors on the **Errors** tab, each with its most common path and client address. The first month loaded and the month still running
   only hold the days loaded, so **per day** (on by default) divides counts and bytes by the days the month covers to make months comparable.
-  Click a month heading for that month's page, or a date in the 5xx list for that day's.
+  Click a month heading for that month's page, or a date in the 5xx list for that day's. **Events** lists the latest events recorded on any day.
 - **A day** (`view.php?content_id=...`): every domain's requests, bytes and status-code classes, then for each domain with 5xx errors the paths
   and client addresses behind them, and the day's events. Previous and next walk the days that are loaded.
 - **A month**: every domain's days covered, requests, unique visitors, bytes, browser / crawler / AI crawler / unknown requests and 5xx errors,

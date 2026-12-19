@@ -161,6 +161,27 @@ class DomainStatsReport {
 		return array_map( fn( $r ) => [ 'kind' => (string)$r['xkey'], 'text' => (string)$r['xkey_ext'] ], $rows );
 	}
 
+	/** @return list<array{content_id:int,date:string,kind:string,text:string}> the latest EVENT rows on any day, newest day first */
+	public static function recentEvents( int $pLimit ): array {
+		global $gBitDb;
+		$X = BIT_DB_PREFIX;
+		$rows = $gBitDb->getAll(
+			"SELECT lc.`content_id`, lc.`title`, x.`xkey`, x.`xkey_ext` FROM `{$X}liberty_xref` x
+				INNER JOIN `{$X}liberty_content` lc ON lc.`content_id` = x.`content_id`
+			WHERE x.`item` = 'EVENT' AND x.`end_date` IS NULL AND lc.`content_type_guid` = 'domainstatsday'
+			ORDER BY lc.`title` DESC, x.`xref_id`"
+		) ?: [];
+		return array_map( fn( $r ) => [ 'content_id' => (int)$r['content_id'], 'date' => (string)$r['title'], 'kind' => (string)$r['xkey'], 'text' => (string)$r['xkey_ext'] ],
+			array_slice( $rows, 0, $pLimit ) );
+	}
+
+	/** content_id of the day record titled $pDate (an ISO date), null if that day is not loaded */
+	public static function dayByDate( string $pDate ): ?int {
+		global $gBitDb;
+		$id = $gBitDb->getOne( "SELECT `content_id` FROM `".BIT_DB_PREFIX."liberty_content` WHERE `content_type_guid` = 'domainstatsday' AND `title` = ?", [ $pDate ] );
+		return $id ? (int)$id : null;
+	}
+
 	/** content_id of the neighbouring day or month record, null if there is none */
 	public static function neighbour( string $pTypeGuid, string $pTitle, bool $pNext ): ?int {
 		global $gBitDb;

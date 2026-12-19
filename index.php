@@ -25,6 +25,18 @@ foreach( DomainStatsReport::MEASURES as $key => $def ) {
 	$measureChoices[$key] = KernelTools::tra( $def[0] );
 }
 
+// Go to day: an ISO date jumps to that day's page, an unloaded one says so on this page
+$dateNotFound = '';
+if( !empty( $_REQUEST['date'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $_REQUEST['date'] ) ) {
+	$dayId = DomainStatsReport::dayByDate( $_REQUEST['date'] );
+	if( $dayId ) {
+		KernelTools::bit_redirect( DOMAINSTATS_PKG_URL.'view.php?content_id='.$dayId );
+	}
+	$dateNotFound = $_REQUEST['date'];
+}
+
+$gBitSmarty->assign( 'dateNotFound', $dateNotFound );
+$gBitSmarty->assign( 'recentEvents', DomainStatsReport::recentEvents( 100 ) );
 $gBitSmarty->assign( 'summary', DomainStatsReport::summary() );
 $gBitSmarty->assign( 'measure', $measure );
 $gBitSmarty->assign( 'measureChoices', $measureChoices );
