@@ -30,6 +30,14 @@ Everything needs the `p_domainstats_view` permission (administrators by default)
 - **A month**: every domain's days covered, requests, unique visitors, bytes, browser / crawler / AI crawler / unknown requests and 5xx errors,
   then each domain's top crawlers by bytes.
 
+- **Calendar** (the calendar package's `package_page.php?pkg=domainstats`, linked from the menu and each day's page; needs the calendar package): one tile per
+  loaded day, linking to that day's page. Each tile shows the day's requests across every domain with the change from the typical (median) earlier
+  day, the 5xx total with the domain that had most, the number of 5xx paths that domain had not seen in the earlier days, and the day's events,
+  and a green, amber or red mark. Amber: 5 or more 5xx, a new 5xx path, or traffic 1.5 times or half the typical day. Red: 50 or more 5xx, or traffic
+  twice the typical day. The typical day is the median of up to 14 earlier loaded days, and nothing is said about traffic or new paths until
+  3 are loaded. The thresholds are constants at the top of `DomainStatsReport`. Viewing needs `p_domainstats_view` (administrators). A viewer without
+  `p_liberty_list_content` (granted to everyone by default) would see only their own items in the calendar, and the days belong to the administrator who loaded them.
+
 ## Loading data
 
 `import_cli.php` is command line only (the package folder is web-served, so it refuses a web request):

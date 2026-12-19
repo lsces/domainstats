@@ -9,6 +9,18 @@ namespace Bitweaver\Domainstats;
 
 class DomainStatsReport {
 
+	/** loaded days before a day that its calendar tile compares traffic and 5xx paths against */
+	public const TILE_HISTORY_DAYS = 14;
+	/** fewest earlier days needed before the tile says anything about traffic */
+	public const TILE_MIN_HISTORY = 3;
+	/** total 5xx errors in a day: at or above AMBER the tile is amber, at or above RED it is red */
+	public const TILE_5XX_AMBER = 5;
+	public const TILE_5XX_RED   = 50;
+	/** day's requests against the typical earlier day: outside LOW..HIGH is amber, at or above RED_HIGH is red */
+	public const TILE_TRAFFIC_LOW      = 0.5;
+	public const TILE_TRAFFIC_HIGH     = 1.5;
+	public const TILE_TRAFFIC_RED_HIGH = 2.0;
+
 	/** measures offered on the month table: key => [label, kind]; kind 'count' and 'bytes' can be shown per day, 'percent' cannot */
 	public const MEASURES = [
 		'requests'        => [ 'Requests', 'count' ],
@@ -160,5 +172,102 @@ class DomainStatsReport {
 			[ $pTypeGuid, $pTitle ]
 		);
 		return $rows ? (int)$rows[0]['content_id'] : null;
+	}
+
+	/**
+	 * The figures the calendar tile needs for one day: per domain requests, 5xx count and the 5xx paths, from the live SITEDAY rows.
+	 * Read once per request for each day (a month of tiles shares its earlier days).
+	 *
+	 * @return array<string, array{requests:int,hits_5xx:int,paths:list<string>}>  keyed by domain
+	 */
+	public static function dayFigures( int $pContentId ): array {
+		static $cache = [];
+		if( !isset( $cache[$pContentId] ) ) {
+			$out = [];
+			foreach( self::periodRows( $pContentId, 'SITEDAY' ) as $r ) {
+				$out[ (string)$r['domain'] ] = [
+					'requests' => (int)( $r['requests'] ?? 0 ),
+					'hits_5xx' => (int)( $r['hits_5xx'] ?? 0 ),
+					'paths'    => array_map( fn( $p ) => (string)$p[0], $r['paths_5xx'] ?? [] ),
+				];
+			}
+			$cache[$pContentId] = $out;
+		}
+		return $cache[$pContentId];
+	}
+
+	/** content_ids of up to $pLimit loaded days before $pTitle, newest first */
+	public static function earlierDays( string $pTitle, int $pLimit ): array {
+		global $gBitDb;
+		$rows = $gBitDb->getAll(
+			"SELECT `content_id` FROM `".BIT_DB_PREFIX."liberty_content` WHERE `content_type_guid` = 'domainstatsday' AND `title` < ? ORDER BY `title` DESC",
+			[ $pTitle ]
+		) ?: [];
+		return array_map( fn( $r ) => (int)$r['content_id'], array_slice( $rows, 0, $pLimit ) );
+	}
+
+	/**
+	 * What the calendar tile says about a day. Pure: the caller supplies today's figures, the earlier days' and the events.
+	 *
+	 * @param  array<string,array>       $pToday    dayFigures() of the day
+	 * @param  list<array<string,array>> $pHistory  dayFigures() of earlier loaded days
+	 * @param  list<array{kind:string,text:string}> $pEvents
+	 * @return array{level:string,requests:int,change:?float,hits_5xx:int,top_domain:string,new_paths:int,events:list<array>}
+	 *         level is 'ok', 'warn' or 'bad'; change is requests against the median earlier day (null with too little history)
+	 */
+	public static function dayTile( array $pToday, array $pHistory, array $pEvents ): array {
+		$requests = array_sum( array_column( $pToday, 'requests' ) );
+		$hits5xx  = array_sum( array_column( $pToday, 'hits_5xx' ) );
+
+		$topDomain = '';
+		$topCount  = 0;
+		foreach( $pToday as $domain => $f ) {
+			if( $f['hits_5xx'] > $topCount ) {
+				$topCount  = $f['hits_5xx'];
+				$topDomain = (string)$domain;
+			}
+		}
+
+		// a 5xx path counts as new when that domain had it on none of the earlier loaded days (and there are enough of them to say)
+		$seen = [];
+		foreach( $pHistory as $day ) {
+			foreach( $day as $domain => $f ) {
+				foreach( $f['paths'] as $path ) {
+					$seen[$domain][$path] = true;
+				}
+			}
+		}
+		$newPaths = 0;
+		foreach( $pToday as $domain => $f ) {
+			foreach( $f['paths'] as $path ) {
+				// with too little history every path would look new
+				if( count( $pHistory ) >= self::TILE_MIN_HISTORY && !isset( $seen[$domain][$path] ) ) {
+					$newPaths++;
+				}
+			}
+		}
+
+		$change = null;
+		if( count( $pHistory ) >= self::TILE_MIN_HISTORY ) {
+			$totals = array_map( fn( $day ) => array_sum( array_column( $day, 'requests' ) ), $pHistory );
+			sort( $totals );
+			$n = count( $totals );
+			$median = $n % 2 ? $totals[intdiv( $n, 2 )] : ( $totals[$n / 2 - 1] + $totals[$n / 2] ) / 2;
+			if( $median > 0 ) {
+				$change = $requests / $median;
+			}
+		}
+
+		$level = 'ok';
+		if( $hits5xx >= self::TILE_5XX_AMBER || $newPaths > 0
+			|| ( $change !== null && ( $change >= self::TILE_TRAFFIC_HIGH || $change <= self::TILE_TRAFFIC_LOW ) ) ) {
+			$level = 'warn';
+		}
+		if( $hits5xx >= self::TILE_5XX_RED || ( $change !== null && $change >= self::TILE_TRAFFIC_RED_HIGH ) ) {
+			$level = 'bad';
+		}
+
+		return [ 'level' => $level, 'requests' => $requests, 'change' => $change, 'hits_5xx' => $hits5xx,
+			'top_domain' => $topDomain, 'new_paths' => $newPaths, 'events' => $pEvents ];
 	}
 }

@@ -9,6 +9,7 @@
 			<ul class="pagination">
 				<li>{if $prevUrl}<a href="{$prevUrl}">&laquo; {tr}Previous{/tr}</a>{else}<span>&laquo; {tr}Previous{/tr}</span>{/if}</li>
 				<li><a href="{$smarty.const.DOMAINSTATS_PKG_URL}index.php">{tr}All{/tr}</a></li>
+				{if $isDay && $gBitSystem->isPackageActive( 'calendar' )}<li><a href="{$smarty.const.CALENDAR_PKG_URL}package_page.php?pkg=domainstats&amp;reset=1&amp;todate={$title|escape}">{tr}Calendar{/tr}</a></li>{/if}
 				<li>{if $nextUrl}<a href="{$nextUrl}">{tr}Next{/tr} &raquo;</a>{else}<span>{tr}Next{/tr} &raquo;</span>{/if}</li>
 			</ul>
 		</div>
